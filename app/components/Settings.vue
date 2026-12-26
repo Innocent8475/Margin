@@ -53,6 +53,15 @@ function remove() {
     try { await $fetch('/api/auth/delete', { method: 'POST', body: { password } }); await signOut(false); await navigateTo('/login', { replace: true }) } catch (e) { fail(e) }
   } })
 }
+/* AI apps (MCP) */
+const connections = ref([])
+const loadConnections = () => $fetch('/api/connections').then(r => connections.value = r.connections).catch(() => {})
+onMounted(loadConnections)
+const showAddress = () => openSheet({ title: 'MCP server address', text: location.origin + '/mcp', copy: true })
+async function disconnect(c) {
+  if (!await ask('Disconnect app?', `${c.name} will lose access to your notes.`, 'Disconnect', 'Logout')) return
+  try { await $fetch(`/api/connections/${c.id}`, { method: 'DELETE' }); await loadConnections() } catch (e) { fail(e) }
+}
 const installer = ref(null)
 const standalone = ref(false)
 onMounted(() => { standalone.value = matchMedia('(display-mode: standalone)').matches; installer.value = window.__install || null })
@@ -74,6 +83,11 @@ const resync = () => store.sync === 'expired' ? navigateTo('/login') : sync()
     <button class="item" @click="resync"><span class="tile t"><Icon name="Refresh2" /></span><span class="txt"><b>Sync</b><small>{{ syncText }}</small></span></button>
     <button class="item" @click="newPassword"><span class="tile t"><Icon name="Key" /></span><span class="txt"><b>Change password</b></span></button>
     <button class="item" @click="newPhrase"><span class="tile t"><Icon name="DocumentText" /></span><span class="txt"><b>Recovery phrase</b><small>{{ store.user.hasPhrase ? 'Set. Create a new one' : 'Sign in without your password' }}</small></span></button>
+  </div></div>
+
+  <div class="group"><span class="label">AI apps</span><div class="panel">
+    <button class="item" @click="showAddress"><span class="tile t"><Icon name="Link2" /></span><span class="txt"><b>Connect an AI app</b><small>Copy your MCP server address</small></span></button>
+    <button v-for="c in connections" :key="c.id" class="item" @click="disconnect(c)"><span class="tile"><Icon name="Unlock" /></span><span class="txt"><b>{{ c.name }}</b><small>{{ c.scope.includes('write') ? 'Read and edit' : 'Read only' }} · Tap to disconnect</small></span></button>
   </div></div>
 
   <div class="group"><span class="label">Privacy</span><div class="panel">

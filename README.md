@@ -44,3 +44,14 @@ is over the free plan's CPU limit; the Workers paid plan fixes it.
     app/assets/main.css  design tokens and styles
     server/api           accounts, sync, images
     schema.sql           D1 tables
+
+## Connect AI apps (MCP)
+
+Server address: `https://YOUR-APP.workers.dev/mcp` (Streamable HTTP, OAuth sign-in).
+
+- Claude: Settings, Connectors, Add custom connector, paste the address, Connect.
+- Claude Code: `claude mcp add --transport http margin https://YOUR-APP.workers.dev/mcp`, then `/mcp` to sign in.
+
+You sign in on a Margin page with email plus password or recovery phrase, and choose read only or read and edit.
+Disconnect apps under Settings, AI apps. Changing your password disconnects all of them.
+Locked notes cannot be read or edited by AI apps. PIN, password and account deletion are app only.
