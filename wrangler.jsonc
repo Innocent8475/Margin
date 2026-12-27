@@ -8,5 +8,5 @@
     { "binding": "DB", "database_name": "margin", "database_id": "8f03e444-1b75-42ce-95a7-ceda359ad3bd" }
   ],
   // "open" lets anyone create an account. Set to "closed" after you make yours.
-  "vars": { "SIGNUPS": "open" }
+  "vars": { "SIGNUPS": "closed" }
 }
