@@ -4,6 +4,7 @@ import { store, touch, addFile, getFile } from '~/composables/useStore'
 import { ui, unlock, toast } from '~/composables/useUi'
 import { useNoteActions } from '~/composables/useActions'
 import { renderMarkdown, toggleTask } from '~/utils/markdown'
+import { copyText } from '~/composables/useCopy'
 
 const props = defineProps({ id: String })
 const router = useRouter()
@@ -106,7 +107,18 @@ watch([html, reading, view], async () => {
   await nextTick()
   for (const img of view.value?.querySelectorAll('img[data-file]:not([src])') || []) getFile(img.dataset.file).then(d => d ? img.src = d : img.alt = 'Image not available offline')
 }, { immediate: true, flush: 'post' })
-function tapView(e) {
+async function tapView(e) {
+  const wrapper = e.target.closest('[data-wrap]')
+  if (wrapper) return wrapper.setAttribute('aria-pressed', wrapper.closest('.code').classList.toggle('wrap'))
+  const button = e.target.closest('[data-copy]')
+  if (button) {
+    const ok = await copyText(button.closest('.code').querySelector('code').textContent)
+    button.textContent = ok ? 'Copied ✓' : 'Failed'
+    button.classList.toggle('done', ok)
+    clearTimeout(button.timer)
+    button.timer = setTimeout(() => { button.textContent = 'Copy'; button.classList.remove('done') }, 2000)
+    return
+  }
   const box = e.target.closest('input[data-task]')
   if (!box) return
   e.preventDefault()

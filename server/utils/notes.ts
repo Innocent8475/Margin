@@ -1,7 +1,7 @@
 import type { H3Event } from 'h3'
 
 export class Refused extends Error {}
-const DEFAULTS = { dark: false, grid: false, previews: true, confirm: true, still: false, size: 'Medium', sort: 'Manual', lockApp: false, pin: null as any }
+const DEFAULTS = { dark: false, grid: false, folderGrid: false, previews: true, confirm: true, still: false, size: 'Medium', sort: 'Manual', lockApp: false, pin: null as any }
 export const newId = () => Date.now().toString(36) + random(4)
 
 /** Reads and writes one user's notes the same way the app's sync does. */

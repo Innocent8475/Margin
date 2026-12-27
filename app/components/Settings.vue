@@ -19,12 +19,21 @@ async function changePin() {
   if (await createPin()) toast('PIN saved')
 }
 const file = ref()
+const exporting = ref(''), importing = ref(false)
+async function runExport() {
+  if (exporting.value === 'busy') return
+  exporting.value = 'busy'
+  try { exporting.value = await backup() ? 'done' : '' } catch { exporting.value = ''; toast('Could not export') }
+  if (exporting.value === 'done') setTimeout(() => exporting.value = '', 2500)
+}
 async function importFile(e) {
   const f = e.target.files[0]
   e.target.value = ''
   if (!f) return
   if (!await ask('Import backup?', 'Notes in the file are added. Newer copies on this account are kept.', 'Import', 'ImportSquare')) return
+  importing.value = true
   try { toast(`${await importBackup(JSON.parse(await f.text()))} notes imported`) } catch { toast('That file is not a Margin backup') }
+  importing.value = false
 }
 function newPhrase() {
   openSheet({ title: 'Confirm password', type: 'password', action: 'Create recovery phrase', submit: async password => {
@@ -57,7 +66,7 @@ function remove() {
 const connections = ref([])
 const loadConnections = () => $fetch('/api/connections').then(r => connections.value = r.connections).catch(() => {})
 onMounted(loadConnections)
-const showAddress = () => openSheet({ title: 'MCP server address', text: location.origin + '/mcp', copy: true })
+const showAddress = () => openSheet({ title: 'MCP server address', text: location.origin + '/mcp', copy: true, url: true })
 async function disconnect(c) {
   if (!await ask('Disconnect app?', `${c.name} will lose access to your notes.`, 'Disconnect', 'Logout')) return
   try { await $fetch(`/api/connections/${c.id}`, { method: 'DELETE' }); await loadConnections() } catch (e) { fail(e) }
@@ -97,6 +106,7 @@ const resync = () => store.sync === 'expired' ? navigateTo('/login') : sync()
 
   <div class="group"><span class="label">Appearance</span><div class="panel">
     <Switch label="Night paper" hint="Darker surfaces" icon="Moon" :model-value="s.dark" @toggle="v => set('dark', v)" />
+    <Switch label="Folder grid" hint="Big folder tiles" icon="Folder2" :model-value="s.folderGrid" @toggle="v => set('folderGrid', v)" />
     <Switch label="Grid view" hint="Cards side by side" icon="Grid2" :model-value="s.grid" @toggle="v => set('grid', v)" />
     <Switch label="Note previews" hint="Show text on cards" icon="DocumentText" :model-value="s.previews" @toggle="v => set('previews', v)" />
     <Switch label="Calm motion" hint="Turn animations off" icon="Flash" :model-value="s.still" @toggle="v => set('still', v)" />
@@ -107,8 +117,8 @@ const resync = () => store.sync === 'expired' ? navigateTo('/login') : sync()
 
   <div class="group"><span class="label">Your data</span><div class="panel">
     <NuxtLink class="item" to="/trash"><span class="tile t"><Icon name="Trash" /></span><span class="txt"><b>Trash</b><small>Restore or delete for good</small></span></NuxtLink>
-    <button class="item" @click="backup"><span class="tile t"><Icon name="ExportSquare" /></span><span class="txt"><b>Export backup</b><small>Readable JSON with images</small></span></button>
-    <button class="item" @click="file.click()"><span class="tile t"><Icon name="ImportSquare" /></span><span class="txt"><b>Import backup</b><small>Add notes from a file</small></span></button>
+    <button class="item" aria-live="polite" @click="runExport"><span class="tile t"><Icon name="ExportSquare" /></span><span class="txt"><b>Export backup</b><small>{{ exporting === 'busy' ? 'Preparing…' : exporting === 'done' ? 'Downloaded' : 'Readable JSON with images' }}</small></span></button>
+    <button class="item" @click="file.click()"><span class="tile t"><Icon name="ImportSquare" /></span><span class="txt"><b>Import backup</b><small>{{ importing ? 'Importing…' : 'Add notes from a file' }}</small></span></button>
     <button class="item" @click="install"><span class="tile t"><Icon name="DocumentDownload" /></span><span class="txt"><b>Install app</b><small>{{ standalone ? 'Installed' : 'Add to this device' }}</small></span></button>
   </div></div>
   <input ref="file" type="file" accept=".json,application/json" hidden @change="importFile">

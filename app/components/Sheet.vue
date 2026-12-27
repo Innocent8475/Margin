@@ -23,7 +23,6 @@ const submit = () => { const s = ui.sheet; if (!value.value.trim()) return; clos
 const backdrop = e => { if (e.target === dlg.value) closeSheet() }
 const TINTS = ['', 'sand', 'sage', 'sky', 'rose', 'lilac']
 const BGS = ['', 'ruled', 'grid', 'dots', 'waves', 'leaves']
-const copy = text => navigator.clipboard.writeText(text)
 </script>
 
 <template>
@@ -34,8 +33,8 @@ const copy = text => navigator.clipboard.writeText(text)
         <span id="sheet-title" class="label">{{ ui.sheet.title }}</span>
       </div>
       <div class="sheet-body">
-        <p v-if="ui.sheet.text" class="note-text" :class="{ phrase: ui.sheet.copy }">{{ ui.sheet.text }}</p>
-        <button v-if="ui.sheet.copy" class="wide" @click="copy(ui.sheet.text)"><Icon name="Copy" />Copy</button>
+        <p v-if="ui.sheet.text" class="note-text" :class="{ phrase: ui.sheet.copy && !ui.sheet.url, url: ui.sheet.url }">{{ ui.sheet.text }}</p>
+        <CopyButton v-if="ui.sheet.copy" :key="ui.sheet.text" :text="ui.sheet.text" />
 
         <form v-if="ui.sheet.submit" @submit.prevent="submit">
           <input ref="input" v-model="value" class="field" :type="ui.sheet.type || 'text'" :maxlength="ui.sheet.max || 200" :aria-label="ui.sheet.title" :placeholder="ui.sheet.placeholder" required>

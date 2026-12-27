@@ -31,6 +31,9 @@ watch(() => store.meta.folders, f => { if (filter.value !== 'All' && !f.includes
 const count = n => n + (n === 1 ? ' note' : ' notes')
 const toggleGrid = () => { settings.value.grid = !settings.value.grid; touchMeta() }
 
+const toggleFolders = () => { settings.value.folderGrid = !settings.value.folderGrid; touchMeta() }
+const countIn = f => count(live().filter(n => n.folder === f).length)
+
 const newNote = () => {
   const extra = { folder: filter.value === 'All' ? store.meta.folders[0] : filter.value, pin: section.value === 'pinned' }
   openSheet({ title: 'Create', items: [
@@ -106,10 +109,17 @@ const NAV = [['/', 'notes', 'Note1', 'Notes'], ['/pinned', 'pinned', 'Star1', 'P
 
           <template v-else-if="section === 'folders'">
             <h1>Your<br>folders.</h1>
-            <div class="panel">
+            <div class="bar"><span class="label">{{ store.meta.folders.length }} {{ store.meta.folders.length === 1 ? 'folder' : 'folders' }}</span><button class="btn" :aria-label="settings.folderGrid ? 'Show folders as list' : 'Show folders as grid'" @click="toggleFolders"><Icon :name="settings.folderGrid ? 'RowVertical' : 'Grid2'" /></button></div>
+            <div v-if="settings.folderGrid" class="folders">
+              <div v-for="f in store.meta.folders" :key="f" class="folder">
+                <button class="folder-open" @click="openFolder(f)"><Icon name="Folder2" /><b>{{ f }}</b><small>{{ countIn(f) }}</small></button>
+                <button class="folder-more" :aria-label="'Options for ' + f" @click="folderMenu(f)"><Icon name="More" /></button>
+              </div>
+            </div>
+            <div v-else class="panel">
               <div v-for="f in store.meta.folders" :key="f" class="item">
                 <span class="tile t"><Icon name="Folder2" /></span>
-                <button class="txt" @click="openFolder(f)"><b>{{ f }}</b><small>{{ count(live().filter(n => n.folder === f).length) }}</small></button>
+                <button class="txt" @click="openFolder(f)"><b>{{ f }}</b><small>{{ countIn(f) }}</small></button>
                 <button class="btn" :aria-label="'Options for ' + f" @click="folderMenu(f)"><Icon name="More" /></button>
               </div>
             </div>

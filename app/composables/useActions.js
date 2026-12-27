@@ -51,8 +51,8 @@ export function useNoteActions() {
       { label: 'Page colour and background', icon: 'Paintbucket', run: () => pageStyle(n) },
       { label: 'Move to folder', icon: 'Folder2', hint: n.folder, run: () => folders(n) },
       { label: n.locked ? 'Remove lock' : 'Lock with PIN', icon: n.locked ? 'Unlock' : 'Lock1', run: () => lock(n) },
-      { label: 'Duplicate', icon: 'Copy', run: () => { const { id, createdAt, updatedAt, order, ...rest } = n; touch(blank({ ...rest, title: (n.title || 'Untitled') + ' copy', order: n.order - 1 })); toast('Copy created') } },
-      { label: 'Download as Markdown', icon: 'DocumentDownload', run: () => download(slug(n.title) + '.md', `# ${n.title || 'Untitled'}\n\n${n.body}\n`, 'text/markdown') },
+      { label: 'Duplicate', icon: 'Copy', run: () => { const { id, createdAt, updatedAt, order, base, ...rest } = n; touch(blank({ ...rest, title: (n.title || 'Untitled') + ' copy', order: n.order - 1 })); toast('Copy created') } },
+      { label: 'Download as Markdown', icon: 'DocumentDownload', run: () => { download(slug(n.title) + '.md', `# ${n.title || 'Untitled'}\n\n${n.body}\n`, 'text/markdown'); toast('Downloaded') } },
       { label: 'Move to trash', icon: 'Trash', tone: true, run: () => trash(n) }
     ] })
   }
@@ -64,9 +64,10 @@ export function useNoteActions() {
     ] })
   }
   async function backup() {
-    if (Object.values(store.notes).some(n => n.locked && !n.purged) && !await unlock('PIN to export locked notes')) return
+    if (Object.values(store.notes).some(n => n.locked && !n.purged) && !await unlock('PIN to export locked notes')) return false
     const data = await exportBackup()
     download(`margin-backup-${data.exportedAt.slice(0, 10)}.json`, JSON.stringify(data, null, 2), 'application/json')
+    return true
   }
   return { open, create, options, trashOptions, pageStyle, folders, backup }
 }

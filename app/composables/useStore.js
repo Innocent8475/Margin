@@ -3,7 +3,7 @@ import { get, set, del, keys } from 'idb-keyval'
 
 const USER = 'margin:user'
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
-const defaults = () => ({ dark: false, grid: false, previews: true, confirm: true, still: false, size: 'Medium', sort: 'Manual', lockApp: false, pin: null })
+const defaults = () => ({ dark: false, grid: false, folderGrid: false, previews: true, confirm: true, still: false, size: 'Medium', sort: 'Manual', lockApp: false, pin: null })
 const freshMeta = () => ({ folders: ['Study', 'Ideas', 'Personal'], settings: defaults(), at: 0 })
 
 export const store = reactive({ ready: false, user: null, notes: {}, meta: freshMeta(), seq: 0, metaDirty: false, sync: 'idle' })
@@ -84,11 +84,12 @@ export async function sync() {
     const metaSent = store.metaDirty ? store.meta.at : 0
     const res = await $fetch('/api/sync', { method: 'POST', body: { since: store.seq, notes: batch, meta: metaSent ? store.meta : null } })
     if (store.user?.id !== owner) return
-    for (const s of batch) { const n = store.notes[s.id]; if (n && n.updatedAt === s.updatedAt) n.dirty = false }
+    for (const s of batch) { const n = store.notes[s.id]; if (n) { n.base = s.updatedAt; if (n.updatedAt === s.updatedAt) n.dirty = false } }
     for (const s of res.notes) {
       const n = store.notes[s.id]
-      if (!n) store.notes[s.id] = { ...s, dirty: false }
-      else if (!n.dirty || s.updatedAt > n.updatedAt) Object.assign(n, s, { dirty: false })
+      // Unsent local edits are never overwritten: the next push keeps both versions.
+      if (!n) store.notes[s.id] = { ...s, base: s.updatedAt, dirty: false }
+      else if (!n.dirty) Object.assign(n, s, { base: s.updatedAt, dirty: false })
     }
     if (metaSent && store.meta.at === metaSent) store.metaDirty = false
     if (res.meta && (!store.metaDirty || res.meta.at > store.meta.at)) {
@@ -111,6 +112,7 @@ async function load(user) {
   store.user = user
   const d = await get(dataKey())
   store.notes = d?.notes || {}
+  for (const n of Object.values(store.notes)) if (!n.dirty) n.base ??= n.updatedAt
   store.meta = d ? { ...d.meta, settings: { ...defaults(), ...d.meta.settings } } : freshMeta()
   store.seq = d?.seq || 0
   store.metaDirty = d?.metaDirty || false

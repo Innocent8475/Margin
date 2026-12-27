@@ -210,7 +210,7 @@ export function buildServer(event: H3Event, userId: string, canWrite: boolean) {
     return { folders: m.folders, notesMovedTo: to }
   })
   tool('update_settings', 'Change app appearance and behaviour. PIN and app lock can only be changed in the app.', {
-    dark: z.boolean().optional(), grid: z.boolean().optional(), previews: z.boolean().optional(), confirm: z.boolean().optional(),
+    dark: z.boolean().optional(), grid: z.boolean().optional(), folderGrid: z.boolean().optional(), previews: z.boolean().optional(), confirm: z.boolean().optional(),
     still: z.boolean().optional().describe('Turn animations off'), size: z.enum(['Small', 'Medium', 'Large']).optional(),
     sort: z.enum(['Manual', 'Newest', 'Oldest', 'Title']).optional()
   }, 'write', async a => {

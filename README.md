@@ -32,6 +32,7 @@ is over the free plan's CPU limit; the Workers paid plan fixes it.
 ## Using it
 
 - Long press (or right click) a note: options. Hold and move: reorder.
+- If a note changes in two places at once, the other version is kept as a copy.
 - Desktop: N new note, / search, Ctrl+B, Ctrl+I, Ctrl+Z, Ctrl+Y, Esc.
 - The PIN hides notes inside the app. It does not encrypt them: the database,
   the device storage and exported backups hold readable text.

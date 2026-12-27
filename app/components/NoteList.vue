@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUpdated, onBeforeUnmount } from 'vue'
 import { store, touch, touchMeta } from '~/composables/useStore'
 import { useNoteActions } from '~/composables/useActions'
 import { plain } from '~/utils/markdown'
@@ -68,6 +68,19 @@ function commit(ids) {
   ids.forEach((id, i) => { if (store.notes[id].order !== values[i]) touch(store.notes[id], { order: values[i] }) })
   if (store.meta.settings.sort !== 'Manual') { store.meta.settings.sort = 'Manual'; touchMeta() }
 }
+
+// Grid view packs cards of different heights: each card spans as many 1px rows as it is tall.
+let sizes
+const span = el => el.style.gridRowEnd = store.meta.settings.grid ? `span ${Math.ceil(el.offsetHeight) + 12}` : ''
+function measure() {
+  if (!sizes) return
+  sizes.disconnect()
+  for (const el of listEl.value?.$el.querySelectorAll(':scope > .card') || []) { span(el); sizes.observe(el) }
+}
+onMounted(() => { sizes = new ResizeObserver(entries => entries.forEach(e => span(e.target))); measure() })
+onUpdated(measure)
+watch(() => store.meta.settings.grid, () => nextTick(measure))
+onBeforeUnmount(() => sizes?.disconnect())
 
 const block = e => { if (drag.value) e.preventDefault() }
 onMounted(() => listEl.value.$el.addEventListener('touchmove', block, { passive: false }))

@@ -25,7 +25,6 @@ async function enter(user, isNew) {
   await signedIn(user, isNew)
   await navigateTo('/', { replace: true })
 }
-const copy = () => navigator.clipboard.writeText(issued.value.phrase)
 </script>
 
 <template>
@@ -36,7 +35,7 @@ const copy = () => navigator.clipboard.writeText(issued.value.phrase)
         <h1>Keep this<br>safe.</h1>
         <p>These 12 words sign you in if you forget your password. They are shown only once.</p>
         <p class="note-text phrase">{{ issued.phrase }}</p>
-        <button class="wide" @click="copy"><Icon name="Copy" />Copy</button>
+        <CopyButton :text="issued.phrase" />
         <button class="wide teal" @click="enter(issued.user, true)">I saved it</button>
       </template>
       <template v-else>
