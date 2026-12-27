@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
 import { get, set, del, keys } from 'idb-keyval'
+import { vault, loadVault, refreshVault, clearVaultCache, forgetKey, encrypt, decrypt, isEncrypted } from './useVault'
 
 const USER = 'margin:user'
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
@@ -19,11 +20,81 @@ export const trashed = () => Object.values(store.notes).filter(n => n.deletedAt 
 const dataKey = () => `margin:data:${store.user.id}`
 let saveTimer, syncTimer, syncing = false, again = false
 
-export function persist() {
-  if (!store.user) return Promise.resolve()
+/* Locked notes are plain text only in memory. seal() is what gets stored and sent. */
+async function seal(note) {
+  const { cipher, sealed, ...out } = note
+  if (sealed) return { ...out, body: '', locked: true }
+  if (!out.locked) { delete out.enc; return out }
+  if (!vault.open) return out.enc ? { ...out, body: '' } : out // no enc yet: locked before a passphrase was set
+  let c = note.cipher
+  if (c?.of !== out.body) c = note.cipher = { of: out.body, enc: await encrypt(out.body) }
+  return { ...out, body: '', enc: c.enc }
+}
+async function unseal(n) {
+  n.cipher = undefined
+  if (!n.locked || !n.enc) { n.sealed = false; return }
+  try {
+    if (!vault.open) throw new Error('sealed')
+    const body = await decrypt(n.enc)
+    Object.assign(n, { body, sealed: false, cipher: { of: body, enc: n.enc } })
+  } catch { Object.assign(n, { body: '', sealed: true }) }
+}
+export const openAll = async () => { for (const n of Object.values(store.notes)) if (n.sealed || (n.locked && n.enc)) await unseal(n) }
+export async function sealAll() {
+  for (const n of Object.values(store.notes)) {
+    if (!n.locked || n.sealed || !vault.open) continue
+    const s = await seal(n)
+    Object.assign(n, { enc: s.enc, body: '', sealed: true, cipher: undefined })
+  }
+  await persist()
+  await forgetKey()
+}
+
+const imageRefs = body => [...body.matchAll(/\]\(file:([\w-]+)\)/g)].map(m => m[1])
+const usedElsewhere = (id, note) => Object.values(store.notes).some(n => n.id !== note.id && !n.purged && (n.sealed || n.body.includes(`(file:${id})`)))
+/** Copy each image through `convert`, then drop the old version. */
+async function convertImages(note, convert, wanted) {
+  let body = note.body
+  const old = []
+  for (const id of new Set(imageRefs(body))) {
+    const data = await getFile(id)
+    if (!data) throw new Error('An image in this note has not downloaded yet')
+    if (!wanted(data)) continue
+    body = body.replaceAll(`(file:${id})`, `(file:${await addFile(await convert(data))})`)
+    old.push(id)
+  }
+  return { body, old: old.filter(id => !usedElsewhere(id, note)) }
+}
+/** Encrypt a locked note and its images. Needs the passphrase key. */
+export async function protect(note) {
+  const { body, old } = await convertImages(note, encrypt, d => !isEncrypted(d))
+  const enc = await encrypt(body)
+  touch(note, { body, locked: true, enc, cipher: { of: body, enc }, sealed: false })
+  await persist()
+  for (const id of old) await removeFile(id)
+}
+export async function unprotect(note) {
+  const { body, old } = await convertImages(note, decrypt, isEncrypted)
+  touch(note, { body, locked: false, enc: undefined, cipher: undefined, sealed: false })
+  await persist()
+  for (const id of old) await removeFile(id)
+}
+// Notes locked before encryption existed (or locked by an AI app) get encrypted here.
+export async function protectPending() {
+  if (!vault.open) return
+  for (const n of Object.values(store.notes)) {
+    if (!n.locked || n.enc || n.sealed || n.purged) continue
+    try { await protect(n) } catch {}
+  }
+}
+
+export async function persist() {
+  if (!store.user) return
   clearTimeout(saveTimer)
-  const snap = JSON.parse(JSON.stringify({ notes: store.notes, meta: store.meta, seq: store.seq, metaDirty: store.metaDirty }))
-  return set(dataKey(), snap).catch(() => { store.sync = 'error' })
+  const owner = dataKey()
+  const sealed = await Promise.all(Object.values(store.notes).map(async n => [n.id, await seal(n)]))
+  const snap = JSON.parse(JSON.stringify({ notes: Object.fromEntries(sealed), meta: store.meta, seq: store.seq, metaDirty: store.metaDirty }))
+  return set(owner, snap).catch(() => { store.sync = 'error' })
 }
 function changed() {
   clearTimeout(saveTimer); saveTimer = setTimeout(persist, 250)
@@ -41,7 +112,7 @@ export function touchMeta() {
   changed()
 }
 export function purge(note) {
-  touch(note, { purged: true, deletedAt: note.deletedAt || Date.now(), title: '', body: '', page: {} })
+  touch(note, { purged: true, deletedAt: note.deletedAt || Date.now(), title: '', body: '', page: {}, locked: false, enc: undefined, cipher: undefined, sealed: false })
 }
 
 /* files */
@@ -59,6 +130,15 @@ export async function getFile(id) {
     await set(fileKey(id), { data, uploaded: true })
     return data
   } catch { return null }
+}
+const dropName = () => `margin:drop:${store.user.id}`
+export async function removeFile(id) {
+  await del(fileKey(id))
+  await set(dropName(), [...(await get(dropName()) || []), id]) // deleted on the server at next sync
+}
+async function dropFiles(ids) {
+  for (const id of ids) await $fetch(`/api/files/${id}`, { method: 'DELETE' })
+  if (ids.length) await set(dropName(), (await get(dropName()) || []).filter(id => !ids.includes(id)))
 }
 async function uploadFiles() {
   const prefix = `margin:file:${store.user.id}:`
@@ -78,9 +158,10 @@ export async function sync() {
   syncing = true; store.sync = 'syncing'
   const owner = store.user.id
   try {
+    const drops = await get(dropName()) || [] // queued before this push, so their notes are in it
     await uploadFiles()
     const dirty = Object.values(store.notes).filter(n => n.dirty && n.updatedAt !== n.createdAt) // skips untouched new notes
-    const batch = dirty.slice(0, 50).map(({ dirty, ...n }) => JSON.parse(JSON.stringify(n)))
+    const batch = await Promise.all(dirty.slice(0, 50).map(async n => { const { dirty, ...out } = await seal(n); return JSON.parse(JSON.stringify(out)) }))
     const metaSent = store.metaDirty ? store.meta.at : 0
     const res = await $fetch('/api/sync', { method: 'POST', body: { since: store.seq, notes: batch, meta: metaSent ? store.meta : null } })
     if (store.user?.id !== owner) return
@@ -88,8 +169,11 @@ export async function sync() {
     for (const s of res.notes) {
       const n = store.notes[s.id]
       // Unsent local edits are never overwritten: the next push keeps both versions.
-      if (!n) store.notes[s.id] = { ...s, base: s.updatedAt, dirty: false }
-      else if (!n.dirty) Object.assign(n, s, { base: s.updatedAt, dirty: false })
+      if (n?.dirty) continue
+      if (n) Object.assign(n, { enc: undefined }, s, { base: s.updatedAt, dirty: false })
+      else store.notes[s.id] = { ...s, base: s.updatedAt, dirty: false }
+      if (s.enc && !vault.record) await refreshVault()
+      await unseal(store.notes[s.id])
     }
     if (metaSent && store.meta.at === metaSent) store.metaDirty = false
     if (res.meta && (!store.metaDirty || res.meta.at > store.meta.at)) {
@@ -97,9 +181,12 @@ export async function sync() {
       store.metaDirty = false
     }
     store.seq = res.seq
+    // Send the old image deletions only after the notes that replaced them are saved.
+    if (dirty.length <= batch.length) await dropFiles(drops)
     store.sync = 'synced'
     if (dirty.length > batch.length) again = true
     await persist()
+    await protectPending()
   } catch (e) {
     store.sync = e?.statusCode === 401 ? 'expired' : navigator.onLine ? 'error' : 'offline'
   } finally {
@@ -116,6 +203,8 @@ async function load(user) {
   store.meta = d ? { ...d.meta, settings: { ...defaults(), ...d.meta.settings } } : freshMeta()
   store.seq = d?.seq || 0
   store.metaDirty = d?.metaDirty || false
+  await loadVault(user.id)
+  await openAll()
   localStorage.setItem(USER, JSON.stringify(user))
 }
 export async function boot() {
@@ -149,8 +238,9 @@ export async function signOut(remote = true) {
   if (remote) await $fetch('/api/auth/logout', { method: 'POST' })
   clearTimeout(saveTimer); clearTimeout(syncTimer)
   const id = store.user.id
-  for (const k of await keys()) if (typeof k === 'string' && (k === `margin:data:${id}` || k.startsWith(`margin:file:${id}:`))) await del(k)
+  for (const k of await keys()) if (typeof k === 'string' && (k === `margin:data:${id}` || k === `margin:key:${id}` || k === `margin:drop:${id}` || k.startsWith(`margin:file:${id}:`))) await del(k)
   localStorage.removeItem(USER)
+  clearVaultCache()
   Object.assign(store, { user: null, notes: {}, meta: freshMeta(), seq: 0, metaDirty: false, sync: 'idle' })
 }
 
@@ -159,7 +249,10 @@ export async function exportBackup() {
   const attachments = {}
   const notes = []
   for (const n of [...live(), ...trashed()]) {
-    for (const [, id] of n.body.matchAll(/\]\(file:([\w-]+)\)/g)) attachments[id] ??= await getFile(id)
+    for (const [, id] of n.body.matchAll(/\]\(file:([\w-]+)\)/g)) {
+      const data = await getFile(id)
+      attachments[id] ??= isEncrypted(data) ? await decrypt(data) : data
+    }
     notes.push({ id: n.id, title: n.title, folder: n.folder, markdown: n.body, pinned: n.pin, locked: n.locked, page: n.page, order: n.order,
       createdAt: new Date(n.createdAt).toISOString(), updatedAt: new Date(n.updatedAt).toISOString(),
       deletedAt: n.deletedAt ? new Date(n.deletedAt).toISOString() : null })

@@ -56,6 +56,9 @@ export function toggleTask(src, index) {
   }).join('\n')
 }
 export const plain = src => (src || '')
+  .replace(/^[ \t]*```.*$/gm, '')                       // code fence lines
+  .replace(/^[ \t]*\|?[ \t:|-]*-{3}[ \t:|-]*(\n|$)/gm, '') // table divider rows
+  .replace(/^[ \t]*\|(.*?)\|?[ \t]*$/gm, (_, row) => row.split('|').map(c => c.trim()).filter(Boolean).join(' · '))
   .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
   .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
   .replace(/^\s*[-*+]\s+\[[xX]\]\s/gm, '✓ ')

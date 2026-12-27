@@ -172,7 +172,7 @@ export function buildServer(event: H3Event, userId: string, canWrite: boolean) {
     await book.update(await book.get(a.id, { trashed: true, locked: true }), { deletedAt: null })
     return { restored: a.id }
   })
-  const wipe = { purged: true, title: '', body: '', page: {} }
+  const wipe = { purged: true, locked: false, enc: null, title: '', body: '', page: {} }
   tool('delete_note_forever', 'Permanently delete a note that is already in the trash. Cannot be undone; confirm with the user first.', { id }, 'destroy', async a => {
     await book.update(await book.get(a.id, { trashed: true }), wipe)
     return { deleted: a.id }

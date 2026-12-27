@@ -17,12 +17,12 @@ export default defineEventHandler(async event => {
       const base = n?.base
       if (n) delete n.base
       const old = olds[i].results[0] ? JSON.parse(olds[i].results[0].data) : null
-      if (old && base && old.updatedAt !== base && old.updatedAt !== n.updatedAt && !old.purged && !n.purged && (old.body !== n.body || old.title !== n.title)) {
+      if (old && base && old.updatedAt !== base && old.updatedAt !== n.updatedAt && !old.purged && !n.purged && (old.body !== n.body || old.title !== n.title || old.enc !== n.enc)) {
         writes.push(upsert({ ...old, id: `${old.id}-c${old.updatedAt.toString(36)}`, title: (old.title || 'Untitled') + ' (other version)', order: old.order - 1, pin: false }))
         n.updatedAt = Math.max(n.updatedAt, old.updatedAt + 1)
       }
       const data = JSON.stringify(n)
-      if (typeof n?.id !== 'string' || !Number.isFinite(n.updatedAt) || data.length > 600000)
+      if (typeof n?.id !== 'string' || !Number.isFinite(n.updatedAt) || data.length > 900000)
         throw createError({ statusCode: 400, statusMessage: 'A note is too large or malformed' })
       writes.push(upsert(n))
     }

@@ -19,14 +19,14 @@ const down = e => { startY = e.clientY; e.currentTarget.setPointerCapture(e.poin
 const move = e => { if (startY !== null) drag.value = Math.max(0, e.clientY - startY) }
 const up = () => { if (startY === null) return; startY = null; if (drag.value > 90) closeSheet(); drag.value = 0 }
 const pick = item => { if (!item.keep) closeSheet(); item.run() }
-const submit = () => { const s = ui.sheet; if (!value.value.trim()) return; closeSheet(); s.submit(value.value.trim()) }
+const submit = () => { const s = ui.sheet; if (!value.value.trim()) return; ui.sheet = null; s.submit(value.value.trim()) }
 const backdrop = e => { if (e.target === dlg.value) closeSheet() }
 const TINTS = ['', 'sand', 'sage', 'sky', 'rose', 'lilac']
 const BGS = ['', 'ruled', 'grid', 'dots', 'waves', 'leaves']
 </script>
 
 <template>
-  <dialog ref="dlg" class="sheet" aria-labelledby="sheet-title" :style="drag ? { transform: `translateY(${drag}px)`, transition: 'none' } : null" @close="closeSheet" @click.capture="guard" @click="backdrop">
+  <dialog ref="dlg" class="sheet" aria-labelledby="sheet-title" :style="drag ? { transform: `translateY(${drag}px)`, transition: 'none' } : null" @cancel.prevent="closeSheet" @click.capture="guard" @click="backdrop">
     <template v-if="ui.sheet">
       <div class="grab" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up">
         <span class="handle" aria-hidden="true" />
@@ -37,7 +37,7 @@ const BGS = ['', 'ruled', 'grid', 'dots', 'waves', 'leaves']
         <CopyButton v-if="ui.sheet.copy" :key="ui.sheet.text" :text="ui.sheet.text" />
 
         <form v-if="ui.sheet.submit" @submit.prevent="submit">
-          <input ref="input" v-model="value" class="field" :type="ui.sheet.type || 'text'" :maxlength="ui.sheet.max || 200" :aria-label="ui.sheet.title" :placeholder="ui.sheet.placeholder" required>
+          <input ref="input" v-model="value" class="field" :type="ui.sheet.type || 'text'" :minlength="ui.sheet.min" :maxlength="ui.sheet.max || 200" :aria-label="ui.sheet.title" :placeholder="ui.sheet.placeholder" required>
           <button class="wide teal">{{ ui.sheet.action }}</button>
         </form>
 

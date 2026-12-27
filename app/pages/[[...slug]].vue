@@ -24,7 +24,7 @@ const shown = computed(() => {
   const q = query.value.trim().toLowerCase(), sort = settings.value.sort
   return live()
     .filter(n => (section.value !== 'pinned' || n.pin) && (filter.value === 'All' || n.folder === filter.value) &&
-      (!q || (n.title + (n.locked ? '' : n.body)).toLowerCase().includes(q)))
+      (!q || (n.title + ' ' + (n.locked ? '' : n.body)).toLowerCase().includes(q)))
     .sort((a, b) => (b.pin - a.pin) || (sort === 'Title' ? a.title.localeCompare(b.title) : sort === 'Newest' ? b.updatedAt - a.updatedAt : sort === 'Oldest' ? a.updatedAt - b.updatedAt : b.order - a.order))
 })
 watch(() => store.meta.folders, f => { if (filter.value !== 'All' && !f.includes(filter.value)) filter.value = 'All' })

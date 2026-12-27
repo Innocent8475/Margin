@@ -2,7 +2,9 @@ import { generateMnemonic } from '@scure/bip39'
 import { wordlist } from '@scure/bip39/wordlists/english.js'
 
 export default defineEventHandler(async event => {
-  if (event.context.cloudflare?.env?.SIGNUPS === 'closed') throw createError({ statusCode: 403, statusMessage: 'Sign-ups are closed' })
+  // The first account can always be created. After that, only when SIGNUPS is "open".
+  if (event.context.cloudflare?.env?.SIGNUPS !== 'open' && await db(event).prepare('SELECT 1 FROM users LIMIT 1').first())
+    throw createError({ statusCode: 403, statusMessage: 'Sign-ups are closed' })
   const b = await readBody(event)
   const email = emailNorm(b.email), name = String(b.name || '').trim().slice(0, 60), password = String(b.password || '')
   if (!/^\S+@\S+\.\S+$/.test(email) || !name || password.length < 8)

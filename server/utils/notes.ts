@@ -32,7 +32,7 @@ export function notebook(event: H3Event, userId: string) {
     if (notes.length) writes.push(d().prepare('UPDATE users SET seq = seq + 1 WHERE id = ?').bind(userId))
     for (const n of notes) {
       const data = JSON.stringify(n)
-      if (data.length > 600000) throw new Refused('The note is too large')
+      if (data.length > 900000) throw new Refused('The note is too large')
       writes.push(d().prepare(
         `INSERT INTO notes (user_id, id, data, updated_at, seq) VALUES (?1, ?2, ?3, ?4, (SELECT seq FROM users WHERE id = ?1))
          ON CONFLICT(user_id, id) DO UPDATE SET data = ?3, updated_at = ?4, seq = excluded.seq WHERE ?4 >= notes.updated_at`

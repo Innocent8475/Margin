@@ -30,3 +30,6 @@ CREATE TABLE IF NOT EXISTS oauth_grants (
 );
 CREATE INDEX IF NOT EXISTS grants_user ON oauth_grants (user_id);
 CREATE INDEX IF NOT EXISTS grants_access ON oauth_grants (access_hash);
+
+-- Wrapped key for end-to-end encrypted (locked) notes
+CREATE TABLE IF NOT EXISTS vaults (user_id TEXT PRIMARY KEY, data TEXT NOT NULL);

@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { store, touchMeta, signOut, importBackup, sync } from '~/composables/useStore'
-import { ui, openSheet, ask, toast, unlock, createPin } from '~/composables/useUi'
+import { store, touchMeta, signOut, importBackup, sync, sealAll, purge } from '~/composables/useStore'
+import { ui, openSheet, ask, toast, unlock, createPin, ensureKey, askText, newPassphrase } from '~/composables/useUi'
+import { vault, changePassphrase, removeVault } from '~/composables/useVault'
 import { useNoteActions } from '~/composables/useActions'
 
 const { backup } = useNoteActions()
@@ -19,6 +20,29 @@ async function changePin() {
   if (await createPin()) toast('PIN saved')
 }
 const file = ref()
+
+/* encryption of locked notes */
+const encText = computed(() => !vault.record ? 'Set a passphrase' : vault.open ? 'On. Tap to change passphrase' : 'Tap to enter your passphrase')
+async function encryption() {
+  if (!vault.record || !vault.open) { if (await ensureKey()) toast('Locked notes are encrypted'); return }
+  const current = await askText('Current passphrase', 'Continue')
+  if (!current) return
+  const next = await newPassphrase()
+  if (!next) return
+  try { toast(await changePassphrase(current, next) ? 'Passphrase changed' : 'Wrong passphrase') } catch { toast('Connect to the internet and try again') }
+}
+async function resetEncryption() {
+  const lost = () => Object.values(store.notes).filter(n => n.locked && n.enc && !n.purged)
+  if (!await ask('Reset encryption?', `${lost().length} encrypted notes will be deleted for good.`, 'Reset')) return
+  const password = await askText('Account password', 'Reset encryption')
+  if (!password) return
+  try {
+    const gone = lost()
+    await removeVault(password)
+    gone.forEach(purge)
+    toast('Encryption reset')
+  } catch (e) { fail(e) }
+}
 const exporting = ref(''), importing = ref(false)
 async function runExport() {
   if (exporting.value === 'busy') return
@@ -102,6 +126,8 @@ const resync = () => store.sync === 'expired' ? navigateTo('/login') : sync()
   <div class="group"><span class="label">Privacy</span><div class="panel">
     <Switch label="Lock the app" hint="Ask for PIN on opening" icon="Lock1" :model-value="s.lockApp" @toggle="appLock" />
     <button class="item" @click="changePin"><span class="tile"><Icon name="Key" /></span><span class="txt"><b>{{ s.pin ? 'Change PIN' : 'Set a PIN' }}</b><small>One PIN for the app and locked notes</small></span></button>
+    <button class="item" @click="encryption"><span class="tile t"><Icon name="Lock1" /></span><span class="txt"><b>Encryption</b><small>{{ encText }}</small></span></button>
+    <button v-if="vault.record" class="item" @click="resetEncryption"><span class="tile"><Icon name="Refresh2" /></span><span class="txt"><b>Reset encryption</b><small>If you forgot the passphrase</small></span></button>
   </div></div>
 
   <div class="group"><span class="label">Appearance</span><div class="panel">

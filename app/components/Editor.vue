@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { store, touch, addFile, getFile } from '~/composables/useStore'
-import { ui, unlock, toast } from '~/composables/useUi'
+import { vault, encrypt, decrypt, isEncrypted } from '~/composables/useVault'
+import { ui, unlock, ensureKey, toast } from '~/composables/useUi'
 import { useNoteActions } from '~/composables/useActions'
 import { renderMarkdown, toggleTask } from '~/utils/markdown'
 import { copyText } from '~/composables/useCopy'
@@ -10,7 +11,7 @@ const props = defineProps({ id: String })
 const router = useRouter()
 const { options, folders } = useNoteActions()
 const note = computed(() => { const n = store.notes[props.id]; return n && !n.purged && !n.deletedAt ? n : null })
-const hidden = computed(() => note.value?.locked && ui.unlockedNote !== props.id)
+const hidden = computed(() => note.value?.locked && (ui.unlockedNote !== props.id || note.value.sealed))
 
 const reading = ref(ui.fresh !== props.id && !!note.value?.body)
 const area = ref(), titleEl = ref(), view = ref(), picker = ref()
@@ -34,7 +35,7 @@ function step(dir) {
   at.value += dir
   touch(note.value, { ...s })
 }
-watch(note, n => { if (n && !history.value.length) history.value = [snapshot()] }, { immediate: true })
+watch(() => note.value && !note.value.sealed, ready => { if (ready && !history.value.length) history.value = [snapshot()] }, { immediate: true })
 
 function input(key, e) { touch(note.value, { [key]: e.target.value }); schedule() }
 function write(body, from, to = from) {
@@ -89,7 +90,7 @@ async function shrink(file) {
   return out
 }
 async function embed(data, alt) {
-  const id = await addFile(data)
+  const id = await addFile(note.value.locked && vault.open ? await encrypt(data) : data)
   insert(`![${alt}](file:${id})`)
   reading.value = true
 }
@@ -105,7 +106,10 @@ const draw = () => { ui.pad = { save: data => embed(data, 'drawing') } }
 const html = computed(() => renderMarkdown(note.value?.body))
 watch([html, reading, view], async () => {
   await nextTick()
-  for (const img of view.value?.querySelectorAll('img[data-file]:not([src])') || []) getFile(img.dataset.file).then(d => d ? img.src = d : img.alt = 'Image not available offline')
+  for (const img of view.value?.querySelectorAll('img[data-file]:not([src])') || []) getFile(img.dataset.file).then(async d => {
+    if (!d) return img.alt = 'Image not available offline'
+    try { img.src = isEncrypted(d) ? await decrypt(d) : d } catch { img.alt = 'Image is locked' }
+  })
 }, { immediate: true, flush: 'post' })
 async function tapView(e) {
   const wrapper = e.target.closest('[data-wrap]')
@@ -129,7 +133,7 @@ async function tapView(e) {
 const words = computed(() => (note.value?.body.trim().match(/\S+/g) || []).length)
 const status = computed(() => ({ syncing: 'Saving…', synced: 'Synced', offline: 'Saved offline', error: 'Saved on device', expired: 'Sign in to sync' })[store.sync] || 'Saved')
 const back = () => window.history.state?.back ? router.back() : router.replace('/')
-const reveal = async () => { if (await unlock()) ui.unlockedNote = props.id }
+const reveal = async () => { if (await unlock() && (!vault.record && !note.value.sealed || await ensureKey())) ui.unlockedNote = props.id }
 const esc = e => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) back() }
 
 onMounted(() => {
@@ -141,7 +145,7 @@ onBeforeUnmount(() => {
   clearTimeout(timer)
   const n = store.notes[props.id]
   // An untouched new note is dropped.
-  if (n && !n.title.trim() && !n.body.replace(/^[-*]\s(\[ \])?\s*/gm, '').trim()) {
+  if (n && !n.locked && !n.title.trim() && !n.body.replace(/^[-*]\s(\[ \])?\s*/gm, '').trim()) {
     if (n.createdAt === n.updatedAt) delete store.notes[n.id]; else touch(n, { purged: true, deletedAt: Date.now() })
   }
 })
@@ -165,7 +169,7 @@ const TOOLS = [
     </header>
 
     <div v-if="!note" class="scroll"><p class="empty">This note is no longer here.</p></div>
-    <div v-else-if="hidden" class="scroll"><div class="empty"><span class="tile"><Icon name="Lock1" /></span><p>This note is locked.</p><button class="wide teal" @click="reveal">Enter PIN</button></div></div>
+    <div v-else-if="hidden" class="scroll"><div class="empty"><span class="tile"><Icon name="Lock1" /></span><p>This note is locked.</p><button class="wide teal" @click="reveal">Unlock</button></div></div>
     <template v-else>
       <div class="scroll">
         <div class="page">
